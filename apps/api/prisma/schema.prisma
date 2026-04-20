@@ -1,0 +1,154 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  users     User[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id             String       @id @default(uuid())
+  email          String       @unique
+  password       String // Hashed
+  role           Role         @default(CURATOR)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+enum Role {
+  ADMIN
+  CURATOR
+  AGENT // Internal system agents
+}
+
+model Agent {
+  id        String   @id @default(uuid())
+  code      String   @unique // ABV01..ABV08
+  name      String
+  leads     Lead[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Property {
+  id          String    @id @default(uuid())
+  address     String
+  description String?
+  units       Unit[]
+  listings    Listing[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Unit {
+  id         String    @id @default(uuid())
+  propertyId String
+  property   Property  @relation(fields: [propertyId], references: [id])
+  unitNumber String?
+  listings   Listing[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+model Listing {
+  id             String         @id @default(uuid())
+  code           String         @unique // Public reference
+  title          String
+  description    String?
+  price          Decimal
+  type           ListingType
+  status         ListingStatus  @default(DRAFT)
+  propertyId     String?
+  property       Property?      @relation(fields: [propertyId], references: [id])
+  unitId         String?
+  unit           Unit?          @relation(fields: [unitId], references: [id])
+  media          ListingMedia[]
+  leads          Lead[]
+  curationStatus CurationStatus @default(PENDING)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+enum ListingType {
+  SALE
+  RENT
+  SHORT_LET
+}
+
+enum ListingStatus {
+  DRAFT
+  LIVE
+  ARCHIVED
+}
+
+enum CurationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model MediaAsset {
+  id                String         @id @default(uuid())
+  sha256            String         @unique // Deduplication
+  mimeType          String
+  size              Int
+  storagePath       String
+  caption           String? // From WhatsApp
+  whatsappMessageId String?
+  aiGuess           Json? // { title: "", tags: [] }
+  listingMedia      ListingMedia[]
+  ingestedByUserId  String? // If manually uploaded
+  createdAt         DateTime       @default(now())
+}
+
+model ListingMedia {
+  id           String     @id @default(uuid())
+  listingId    String
+  listing      Listing    @relation(fields: [listingId], references: [id])
+  mediaAssetId String
+  mediaAsset   MediaAsset @relation(fields: [mediaAssetId], references: [id])
+  order        Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  @@unique([listingId, order])
+}
+
+model Lead {
+  id             String     @id @default(uuid())
+  name           String
+  phone          String
+  email          String?
+  message        String?
+  listingId      String?
+  listing        Listing?   @relation(fields: [listingId], references: [id])
+  assignedAgentId String?
+  assignedAgent  Agent?     @relation(fields: [assignedAgentId], references: [id])
+  status         LeadStatus @default(NEW)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+}
+
+enum LeadStatus {
+  NEW
+  ASSIGNED
+  WON
+  LOST
+}
+
+model EventsAudit {
+  id        String   @id @default(uuid())
+  eventType String
+  payload   Json
+  createdAt DateTime @default(now())
+}
